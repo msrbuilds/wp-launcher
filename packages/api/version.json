@@ -1,9 +1,9 @@
 {
-  "version": "2.6.2",
-  "commit": "a85efb8",
-  "commitFull": "a85efb89f0678bfb7e6ede6f6be4bd01bea1e713",
+  "version": "2.6.3",
+  "commit": "5996329",
+  "commitFull": "5996329788cc960532c5539921380e40478a56de",
   "branch": "main",
-  "buildDate": "2026-11-21T18:28:29Z",
-  "commitDate": "2026-11-21 23:28:29 +0500",
-  "commitMessage": "chore: bump to 2.6.2"
+  "buildDate": "2026-12-07T20:50:50Z",
+  "commitDate": "2026-12-08 01:50:50 +0500",
+  "commitMessage": "chore: bump to 2.6.3"
 }
