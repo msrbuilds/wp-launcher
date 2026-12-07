@@ -69,6 +69,43 @@ describe('fetchClientMetadata accepts', () => {
   });
 });
 
+describe('pinned lookup', () => {
+  // Node 20+ connects with autoSelectFamily ("happy eyeballs") and calls the
+  // lookup with { all: true }, expecting an array. Answering with a bare string
+  // made every real CIMD fetch fail with "Invalid IP address: undefined", so
+  // Claude and every other CIMD client was refused at the consent screen.
+  it('answers an all:true lookup with an array of the validated address', async () => {
+    const { pinnedLookup } = await import('./cimd');
+    const cb = vi.fn();
+    pinnedLookup('160.79.104.10')('claude.ai', { all: true }, cb);
+    expect(cb).toHaveBeenCalledWith(null, [{ address: '160.79.104.10', family: 4 }]);
+  });
+
+  it('answers a single lookup with the address and its family', async () => {
+    const { pinnedLookup } = await import('./cimd');
+    const cb = vi.fn();
+    pinnedLookup('2607:6bc0::10')('claude.ai', {}, cb);
+    expect(cb).toHaveBeenCalledWith(null, '2607:6bc0::10', 6);
+  });
+
+  it('never resolves to anything but the validated address, whatever host is asked for', async () => {
+    const { pinnedLookup } = await import('./cimd');
+    const cb = vi.fn();
+    pinnedLookup('93.184.216.34')('rebound.internal', { all: true }, cb);
+    expect(cb.mock.calls[0][1]).toEqual([{ address: '93.184.216.34', family: 4 }]);
+  });
+
+  it('is what the default requester connects with', async () => {
+    const { createHttpsRequester } = await import('./cimd');
+    let lookup: ((h: string, o: object, cb: (...a: unknown[]) => void) => void) | undefined;
+    const fakeHttps = { request: (opts: { lookup: typeof lookup }) => { lookup = opts.lookup; return { on() {}, end() {}, destroy() {} }; } };
+    void createHttpsRequester(fakeHttps as never)(new URL('https://claude.ai/x'), '160.79.104.10', { timeoutMs: 50, maxBytes: 10 }).catch(() => {});
+    const cb = vi.fn();
+    lookup!('claude.ai', { all: true }, cb);
+    expect(cb).toHaveBeenCalledWith(null, [{ address: '160.79.104.10', family: 4 }]);
+  });
+});
+
 describe('default requester', () => {
   it('enforces a total deadline, not just an idle timeout, against a server that trickles bytes', async () => {
     const { EventEmitter } = await import('node:events');

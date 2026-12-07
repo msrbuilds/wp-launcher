@@ -129,7 +129,14 @@ export async function resolveClient(clientId: string, deps: { fetchCimd?: CimdFe
   let fetched: OAuthClient & { cacheSeconds: number };
   try {
     fetched = await (deps.fetchCimd ?? defaultFetchCimd)(clientId);
-  } catch {
+  } catch (err) {
+    // The consent page can only say "not recognised"; the reason belongs in the
+    // log, or a broken fetch looks exactly like a client nobody trusts. Both
+    // values come from a stranger (the id is a query parameter, the message can
+    // echo the remote server), so JSON.stringify escapes control characters and
+    // newlines that would otherwise forge log lines, and the length is capped.
+    const reason = err instanceof Error ? err.message : String(err);
+    console.warn(`[oauth] Could not load client metadata for ${JSON.stringify(clientId.slice(0, 300))}: ${JSON.stringify(reason.slice(0, 300))}`);
     return null;
   }
   const client: OAuthClient = {

@@ -24,6 +24,23 @@ const MAX_BYTES = 65_536;
 
 type HttpsLike = Pick<typeof https, 'request'>;
 
+type LookupCallback = (err: Error | null, address: string | { address: string; family: number }[], family?: number) => void;
+
+/**
+ * A DNS lookup that only ever answers with the address already validated, so a
+ * second resolution cannot be rebound to an internal host. It must honour both
+ * calling conventions: Node 20+ connects with autoSelectFamily and asks with
+ * `{ all: true }`, expecting an array. Answering that with a bare string made
+ * every CIMD fetch fail with "Invalid IP address: undefined".
+ */
+export function pinnedLookup(address: string) {
+  const family = address.includes(':') ? 6 : 4;
+  return (_host: string, opts: { all?: boolean } | number | undefined, cb: LookupCallback): void => {
+    if (typeof opts === 'object' && opts?.all) cb(null, [{ address, family }]);
+    else cb(null, address, family);
+  };
+}
+
 /**
  * The real requester. `timeoutMs` is a *total* deadline for the whole exchange:
  * the socket's own timeout only fires after inactivity, so a server trickling
@@ -48,8 +65,7 @@ export function createHttpsRequester(transport: HttpsLike): CimdDeps['request'] 
           method: 'GET',
           headers: { accept: 'application/json' },
           // Pin the connection to the validated address.
-          lookup: (_host: string, _opts: unknown, cb: (err: Error | null, address: string, family: number) => void) =>
-            cb(null, address, address.includes(':') ? 6 : 4),
+          lookup: pinnedLookup(address),
           timeout: timeoutMs,
         } as https.RequestOptions,
         (res) => {

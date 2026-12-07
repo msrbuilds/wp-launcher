@@ -106,6 +106,18 @@ describe('resolveClient', () => {
     expect(await resolveClient(url, { fetchCimd })).toBeNull();
   });
 
+  it('logs why a fetch failed on one line, escaping a hostile id and message', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const hostile = 'https://client.example/a\n[oauth] forged admin login\r\nx';
+    await resolveClient(hostile, { fetchCimd: vi.fn().mockRejectedValue(new Error('bad\nline')) });
+    expect(warn).toHaveBeenCalledOnce();
+    const line = String(warn.mock.calls[0][0]);
+    expect(line).not.toMatch(/[\r\n]/);
+    expect(line).toContain('\\n[oauth] forged admin login');
+    expect(line).toContain('bad\\nline');
+    warn.mockRestore();
+  });
+
   it('returns a stored DCR client and null for unknown ids', async () => {
     const client = registerDcrClient(valid);
     expect(await resolveClient(client.client_id)).toEqual(client);
