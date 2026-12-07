@@ -2,6 +2,15 @@
 
 All notable changes to WP Launcher are documented here.
 
+## [2.6.3] - 2026-12-08
+
+### Fixed
+- **Claude (and other MCP clients that identify with a metadata URL) can connect again.** Connecting stopped at *"This app is not recognised, or its registration could not be verified."* The panel pins its download of a client's metadata to the address it has already checked, so DNS cannot be rebound to an internal host. On Node 20 and later, that pinning answered Node's address lookup in the wrong form, and every download failed. It now answers correctly, still only with the checked address.
+- When a client's metadata cannot be loaded, the reason is now written to the API log (escaped, so a hostile client ID cannot forge log lines) instead of being discarded.
+
+### Upgrading
+- Update as usual. API-only change: no image rebuild and no migration.
+
 ## [2.6.2] - 2026-11-21
 
 ### Fixed
