@@ -1,0 +1,193 @@
+# Existing isolated installation. Keep project, network, volume and bind names stable.
+x-build: &build
+  context: .
+  args:
+    CHANNEL: ${RELEASE_CHANNEL:-stable}
+    RELEASE_TAG: ${RELEASE_TAG:-}
+
+services:
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    volumes: [/var/run/docker.sock:/var/run/docker.sock:ro]
+    networks: [provision]
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      EXEC: 1
+      POST: 1
+      BUILD: 1
+      INFO: 1
+      SYSTEM: 1
+
+  discovery:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    volumes: [/var/run/docker.sock:/var/run/docker.sock:ro]
+    networks: [discovery]
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      INFO: 1
+      POST: 0
+
+  provisioner:
+    build:
+      <<: *build
+      target: provisioner
+    restart: unless-stopped
+    depends_on: [docker-proxy]
+    networks: [provision, control]
+    volumes:
+      - ${FILES_ROOT:?required}/product-assets:/product-assets
+      - data:/app/data
+      - /proc:/host/proc:ro
+    environment:
+      DOCKER_HOST: tcp://docker-proxy:2375
+      DOCKER_API_VERSION: '1.44'
+      INTERNAL_KEY: ${PROVISIONER_INTERNAL_KEY:?required}
+      SHARED_DB_ROOT_PASSWORD: ${SHARED_DB_ROOT_PASSWORD:?required}
+      BASE_DOMAIN: ${BASE_DOMAIN:?required}
+      DOCKER_NETWORK: bwm-sites
+      TRAEFIK_NETWORK: bwm-sites
+      SITE_TRAEFIK_ENABLE: 'false'
+      ENABLE_TLS: 'true'
+      CERT_RESOLVER: bwm
+      SITE_CERT_WILDCARD: 'true'
+      ALLOWED_IMAGE_PREFIX: bwm/
+      SITES_HOST_PATH: ${FILES_ROOT}/sites
+      PRODUCT_ASSETS_PATH: ${FILES_ROOT}/product-assets
+
+  api:
+    build:
+      <<: *build
+      target: api
+    restart: unless-stopped
+    networks: [control, sites]
+    depends_on: [provisioner]
+    volumes:
+      - data:/app/data
+      - ${FILES_ROOT}/sites:/app/sites
+      - ${FILES_ROOT}/product-assets:/app/product-assets
+      - auth:/etc/bwm
+    environment:
+      DATA_DIR: /app/data
+      SITES_DIR: /app/sites
+      SITES_HOST_PATH: ${FILES_ROOT}/sites
+      BLUEPRINT_CONFIGS_DIR: /app/blueprints
+      PRODUCT_CONFIGS_DIR: /app/products
+      TEMPLATE_CONFIGS_DIR: /app/templates
+      PUBLIC_URL: https://${BASE_DOMAIN}
+      BASE_DOMAIN: ${BASE_DOMAIN}
+      WP_IMAGE: bwm/wordpress:latest
+      PROVISIONER_URL: http://provisioner:4000
+      API_KEY: ${API_KEY:?required}
+      JWT_SECRET: ${JWT_SECRET:?required}
+      PROVISIONER_INTERNAL_KEY: ${PROVISIONER_INTERNAL_KEY:?required}
+      ADMINER_PASSWORD: ${ADMINER_PASSWORD:?required}
+      SMTP_HOST: ${SMTP_HOST:?required}
+      SMTP_PORT: ${SMTP_PORT:?required}
+      SMTP_USER: ${SMTP_USER:?required}
+      SMTP_PASS: ${SMTP_PASS:?required}
+      SMTP_FROM: ${SMTP_FROM:?required}
+      SMTP_SECURE: ${SMTP_SECURE:?required}
+      DOKPLOY_DEPLOY_HOOK: ${DOKPLOY_DEPLOY_HOOK:?required}
+      AUTO_RELEASES: ${AUTO_RELEASES:-true}
+      RELEASE_CHANNEL: ${RELEASE_CHANNEL:-stable}
+    healthcheck:
+      test: ['CMD','node','-e','fetch("http://127.0.0.1:3737/api/setup/status").then(r=>r.json()).then(s=>process.exit(s.setupComplete?0:1))']
+      interval: 10s
+      timeout: 5s
+      retries: 8
+
+  dashboard:
+    build:
+      <<: *build
+      target: dashboard
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [control, panel]
+    labels:
+      - bwm.routable=true
+      - traefik.docker.network=bwm-panel
+      - traefik.http.routers.bwm-panel.rule=Host(`${BASE_DOMAIN}`)
+      - traefik.http.routers.bwm-panel.entrypoints=websecure
+      - traefik.http.routers.bwm-panel.tls=true
+      - traefik.http.routers.bwm-panel.tls.certresolver=bwm
+      - traefik.http.routers.bwm-panel.tls.domains[0].main=${BASE_DOMAIN}
+      - traefik.http.routers.bwm-panel.tls.domains[0].sans=*.${BASE_DOMAIN}
+      - traefik.http.services.bwm-panel.loadbalancer.server.port=80
+
+  adminer:
+    image: adminer:latest
+    restart: unless-stopped
+    networks: [sites]
+    depends_on:
+      api: {condition: service_healthy}
+    labels:
+      - bwm.routable=true
+      - traefik.docker.network=bwm-sites
+      - traefik.http.routers.bwm-db.rule=Host(`db.${BASE_DOMAIN}`)
+      - traefik.http.routers.bwm-db.entrypoints=websecure
+      - traefik.http.routers.bwm-db.tls=true
+      - traefik.http.routers.bwm-db.middlewares=bwm-auth
+      - traefik.http.middlewares.bwm-auth.basicauth.usersfile=/etc/bwm/users
+      - traefik.http.services.bwm-db.loadbalancer.server.port=8080
+
+  gateway:
+    image: traefik:v3.6
+    restart: unless-stopped
+    networks: [dokploy-network, discovery, sites, panel]
+    depends_on:
+      discovery: {condition: service_started}
+      api: {condition: service_healthy}
+    volumes:
+      - acme:/acme
+      - auth:/etc/bwm:ro
+    environment:
+      CF_DNS_API_TOKEN: ${CF_DNS_API_TOKEN:?required}
+      CF_ZONE_API_TOKEN: ${CF_DNS_API_TOKEN:?required}
+    command:
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.bwm.acme.dnschallenge.provider=cloudflare
+      - --certificatesresolvers.bwm.acme.email=${ACME_EMAIL:?required}
+      - --certificatesresolvers.bwm.acme.storage=/acme/acme.json
+      - --providers.docker=true
+      - --providers.docker.endpoint=tcp://discovery:2375
+      - --providers.docker.exposedbydefault=true
+      - --providers.docker.constraints=Label(`bwm.routable`,`true`)
+      - --providers.docker.network=bwm-sites
+      - --api.dashboard=false
+      - --log.level=INFO
+      - --accesslog=true
+      - --accesslog.fields.names.RequestPath=drop
+      - --accesslog.fields.names.ClientHost=drop
+      - --accesslog.fields.names.ClientAddr=drop
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.tcp.routers.bwm-edge.rule=HostSNI(`${BASE_DOMAIN}`) || HostSNIRegexp(`${SITE_REGEX:?required}`)
+      - traefik.tcp.routers.bwm-edge.entrypoints=websecure
+      - traefik.tcp.routers.bwm-edge.tls.passthrough=true
+      - traefik.tcp.services.bwm-edge.loadbalancer.server.port=443
+      - traefik.http.routers.bwm-http.rule=Host(`${BASE_DOMAIN}`) || HostRegexp(`${SITE_REGEX}`)
+      - traefik.http.routers.bwm-http.entrypoints=web
+      - traefik.http.services.bwm-http.loadbalancer.server.port=80
+
+networks:
+  dokploy-network: {external: true}
+  sites: {name: bwm-sites}
+  panel: {name: bwm-panel, internal: true}
+  discovery: {internal: true}
+  provision: {internal: true}
+  control: {internal: true}
+volumes:
+  data: {}
+  auth: {}
+  acme: {}

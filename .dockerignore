@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!release.cjs
+!prepare.cjs
+!startup.cjs
+!updates.cjs
