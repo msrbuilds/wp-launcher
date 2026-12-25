@@ -2,6 +2,22 @@
 
 All notable changes to WP Launcher are documented here.
 
+## [2.7.0] - 2026-12-26
+
+### File Manager
+
+Open **Sites → Tools → File Manager** to work with files on a running WordPress site you own. No host mount is required.
+
+- Browse WordPress folders, jump to plugins, themes or uploads, filter and sort files, and preview images.
+- Create and rename files and folders, drag in uploads, download files, or select several items to copy, move or delete.
+- Edit PHP, CSS, JavaScript, HTML and JSON with syntax highlighting, find and replace, line wrapping and **Ctrl/⌘+S**. The editor warns about unsaved changes and rejects a save if the file changed on disk.
+
+File Manager is enabled by default for panel owners and admins. You can turn it off in **Settings → Features**. Members cannot access it. The editor accepts UTF-8 text up to 2 MB. Uploads and downloads support up to 8 MB per file.
+
+### Upgrading
+
+Use the panel’s update button, `wpl update`, or `bash scripts/update.sh`. For manual deployments, rebuild and restart the API, dashboard and provisioner together. Existing WordPress sites can keep running. No WordPress image rebuild or manual database migration is required.
+
 ## [2.6.3] - 2026-12-08
 
 ### Fixed

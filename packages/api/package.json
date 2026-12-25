@@ -1,6 +1,6 @@
 {
   "name": "@wp-launcher/api",
-  "version": "2.6.3",
+  "version": "2.7.0",
   "private": true,
   "scripts": {
     "dev": "tsx watch src/index.ts",
