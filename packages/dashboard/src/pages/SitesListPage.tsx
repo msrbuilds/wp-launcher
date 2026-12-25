@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Globe, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,8 @@ import ActivityTimeline from './sites/sections/ActivityTimeline';
 import SaveTemplateDialog from './sites/dialogs/SaveTemplateDialog';
 import PasswordDialog from './sites/dialogs/PasswordDialog';
 import DbCredentialsDialog from './sites/dialogs/DbCredentialsDialog';
+
+const FileManager = lazy(() => import('./sites/files/FileManager'));
 
 export default function SitesListPage() {
   const { isAuthenticated } = useAuth();
@@ -278,6 +280,11 @@ export default function SitesListPage() {
       <SaveTemplateDialog tools={tools} />
       <PasswordDialog tools={tools} />
       <DbCredentialsDialog tools={tools} />
+      {tools.fileSite && (
+        <Suspense fallback={<Loader2 className="fixed top-1/2 left-1/2 animate-spin" />}>
+          <FileManager site={tools.fileSite} onClose={() => tools.setFileSite(null)} />
+        </Suspense>
+      )}
     </>
   );
 

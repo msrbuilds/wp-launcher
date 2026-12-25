@@ -38,7 +38,7 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { loading: settingsLoading } = useSettings();
+  const { loading: settingsLoading, refresh } = useSettings();
   const [user, setUser] = useState<User | null>(null);
   // Starts true and stays true while settings are still loading, because the
   // session check below has not run yet at that point either.
@@ -60,6 +60,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   function login(newUser: User) {
     setUser(newUser);
+    // The initial feature list was resolved for an anonymous visitor.
+    refresh();
   }
 
   // Re-fetch the signed-in user after a profile/avatar/email change so the

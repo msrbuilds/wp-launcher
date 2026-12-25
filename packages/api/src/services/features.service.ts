@@ -10,6 +10,8 @@ import { getDb } from '../utils/db';
 
 /** Never available to a member — no `feature.demo.*` counterpart exists. */
 export const ADMIN_ONLY_FEATURES: readonly string[] = [
+  // Editing executable site files can bypass WordPress demo restrictions.
+  'fileManager',
   'projects',
   'productivityMonitor',
   'siteSync',

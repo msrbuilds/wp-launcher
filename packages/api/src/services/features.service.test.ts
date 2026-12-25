@@ -9,17 +9,17 @@ import {
 } from './features.service';
 
 describe('catalogs', () => {
-  it('classifies every feature exactly once and covers all 19', () => {
-    expect(ADMIN_ONLY_FEATURES.length).toBe(7);
+  it('classifies every feature exactly once and covers all 20', () => {
+    expect(ADMIN_ONLY_FEATURES.length).toBe(8);
     expect(GRANTABLE_FEATURES.length).toBe(12);
-    expect(ALL_FEATURES.length).toBe(19);
+    expect(ALL_FEATURES.length).toBe(20);
     const overlap = ADMIN_ONLY_FEATURES.filter((k) => GRANTABLE_FEATURES.includes(k));
     expect(overlap).toEqual([]);
-    expect(new Set(ALL_FEATURES).size).toBe(19);
+    expect(new Set(ALL_FEATURES).size).toBe(20);
   });
 
-  it('puts the seven admin-only features out of members reach', () => {
-    for (const k of ['projects', 'productivityMonitor', 'siteSync', 'webhooks', 'collaborativeSites', 'clientPortal', 'mcp']) {
+  it('puts the admin-only features out of members reach', () => {
+    for (const k of ['fileManager', 'projects', 'productivityMonitor', 'siteSync', 'webhooks', 'collaborativeSites', 'clientPortal', 'mcp']) {
       expect(isAdminOnlyFeature(k)).toBe(true);
     }
     expect(isAdminOnlyFeature('cloning')).toBe(false);
@@ -116,7 +116,7 @@ describe('DB-backed lookups', () => {
 
   it('builds an effective map covering all features for an admin', () => {
     const map = effectiveFeatures('admin');
-    expect(Object.keys(map).length).toBe(19);
+    expect(Object.keys(map).length).toBe(20);
     expect(map.cloning).toBe(true);
     expect(map.projects).toBe(true);
   });

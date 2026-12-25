@@ -1,4 +1,6 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as docker from '../services/docker.service';
+import { AppError } from '../utils/errors';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import type { Server } from 'node:http';
@@ -15,6 +17,9 @@ beforeAll(async () => {
   const app = express();
   app.use(cookieParser());
   app.use('/api/sites', sitesRouter);
+  app.use((error: AppError, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    res.status(error.statusCode || 500).json({ error: error.message });
+  });
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', resolve);
   });
@@ -69,5 +74,47 @@ describe('site listing ownership through the HTTP/auth boundary', () => {
   it.each([undefined, 'Bearer invalid'])('rejects missing or invalid authentication (%s)', async (authorization) => {
     const res = await fetch(url + '?all=true', { headers: authorization ? { authorization } : {} });
     expect(res.status).toBe(401);
+  });
+});
+
+describe('site file access', () => {
+  beforeEach(() => {
+    db.exec(`INSERT INTO settings VALUES ('feature.fileManager', 'true'), ('feature.demo.fileManager', 'true');
+      UPDATE sites SET container_id = '123456789abc'`);
+    vi.spyOn(docker, 'manageSiteFiles').mockResolvedValue({});
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  function files(site: string, user?: string, action = 'list') {
+    return fetch(url + '/' + site + '/files', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/vnd.wpl.files+json', ...(user ? headers(user, 'owner') : {}) },
+      body: JSON.stringify({ action, path: '' }),
+    });
+  }
+
+  it('rejects anonymous, demo member, cross-site and disabled requests before file access', async () => {
+    expect((await files('mine')).status).toBe(401);
+    expect((await files('mine', 'alice')).status).toBe(403);
+    expect((await files('foreign', 'owner')).status).toBe(403);
+    db.exec("UPDATE settings SET value = 'false' WHERE key = 'feature.fileManager'");
+    expect((await files('owned', 'owner')).status).toBe(403);
+    expect(docker.manageSiteFiles).not.toHaveBeenCalled();
+  });
+
+  it('rejects missing sites, invalid operations and stopped sites', async () => {
+    expect((await files('missing', 'owner')).status).toBe(404);
+    expect((await files('owned', 'owner', 'invalid')).status).toBe(400);
+    db.exec("UPDATE sites SET status = 'expired'");
+    expect((await files('owned', 'owner')).status).toBe(400);
+    expect(docker.manageSiteFiles).not.toHaveBeenCalled();
+  });
+
+  it('pins the container to the site record and preserves edit conflicts', async () => {
+    vi.mocked(docker.manageSiteFiles).mockResolvedValueOnce({ error: 'Changed', status: 409 });
+    const response = await files('owned', 'owner', 'save');
+    expect(response.status).toBe(409);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(docker.manageSiteFiles).toHaveBeenCalledWith('123456789abc', 'owned', { action: 'save', path: '' });
   });
 });

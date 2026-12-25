@@ -7,6 +7,7 @@ import {
   Database,
   Download,
   FolderOpen,
+  FolderTree,
   Globe,
   Loader2,
   Lock,
@@ -92,6 +93,11 @@ export default function SiteToolsMenu({
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end" className="w-56">
+        {running && features.fileManager && (
+          <DropdownMenuItem onSelect={() => tools.setFileSite(site)}>
+            <FolderTree /> File Manager
+          </DropdownMenuItem>
+        )}
         {running && (
           <DropdownMenuItem onSelect={copyCliCommand}>
             <Terminal /> Copy WP-CLI command

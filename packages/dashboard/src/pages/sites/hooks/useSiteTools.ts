@@ -14,6 +14,8 @@ export interface DbCredentials {
 }
 
 export interface SiteToolsController {
+  fileSite: Site | null;
+  setFileSite: (site: Site | null) => void;
   cloningId: string | null;
   clone: (siteId: string) => Promise<void>;
   exportingId: string | null;
@@ -51,6 +53,7 @@ export interface SiteToolsController {
 }
 
 export function useSiteTools(onSitesChanged: () => void): SiteToolsController {
+  const [fileSite, setFileSite] = useState<Site | null>(null);
   const toast = useToast();
   const [cloningId, setCloningId] = useState<string | null>(null);
   const [exportingId, setExportingId] = useState<string | null>(null);
@@ -283,6 +286,7 @@ export function useSiteTools(onSitesChanged: () => void): SiteToolsController {
   }
 
   return {
+    fileSite, setFileSite,
     cloningId, clone, exportingId, exportZip, autoLogin, extend,
     templateSiteId, openTemplateDialog, closeTemplateDialog,
     templateId, setTemplateId, templateName, setTemplateName,

@@ -321,6 +321,18 @@ The new product appears on the dashboard immediately.
 
 ## Working with WordPress Files
 
+### Dashboard File Manager
+
+Open **Sites → Tools → File Manager** on a running site you own. This tool is enabled by default for panel owners and admins and can be switched off in **Settings → Features**. It works without a host mount.
+
+Browse the WordPress root, filter and sort each folder, or jump to plugins, themes and uploads. Use the row menu to rename or download an item. Select multiple items to cut, copy or delete them. Navigate to a destination and choose **Paste here**. You can also drop files into the current folder.
+
+Open a UTF-8 text file to edit it. Use **Ctrl/⌘+F** to search and **Ctrl/⌘+S** to save. Changes apply immediately. If another editor changed the file, download your draft before reopening it. Deletion is permanent, so consider taking a snapshot first.
+
+The editor accepts text up to 2 MB. Uploads and downloads are limited to 8 MB per file, copies to 8 MB per tree, and listings and recursive operations to 5,000 items. Links and the live SQLite directory are protected. Changes outside persistent volumes can disappear when the container is replaced.
+
+### Local file access
+
 In **local mode**, each site's `wp-content` directory is bind-mounted to your host at `sites/{subdomain}/wp-content/`. Edit plugins, themes, and files directly — no Docker commands needed.
 
 ### Open in VS Code
@@ -335,7 +347,7 @@ code sites/coral-sunset-7x3k/wp-content/plugins/my-plugin
 
 The dashboard also has **VS Code** and **Copy Path** buttons on each site card.
 
-### Open in File Manager
+### Open in the desktop file manager
 
 ```bash
 wpl browse <subdomain>

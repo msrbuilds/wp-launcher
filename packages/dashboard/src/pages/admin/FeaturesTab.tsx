@@ -26,7 +26,7 @@ const ALL_EVENTS = ['site.created', 'site.expired', 'site.deleted'];
 export default function FeaturesTab() {
   const headers = useAdminHeaders();
   const confirm = useConfirm();
-  const { baseDomain, smtpConfigured } = useSettings();
+  const { baseDomain, smtpConfigured, refresh } = useSettings();
   const [features, setFeatures] = useState<Record<string, boolean>>({});
   // The member set, and the server's classification of which features may be
   // granted at all — kept server-side so this page holds no second copy of it.
@@ -82,6 +82,7 @@ export default function FeaturesTab() {
         body: JSON.stringify({ features, demoFeatures }),
       });
       if (res.ok) {
+        refresh();
         setMsg('Features updated. Users will see changes on next page load.');
         setTimeout(() => setMsg(''), 4000);
       } else {

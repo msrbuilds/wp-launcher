@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import si from 'systeminformation';
 import { buildSiteLabels } from './site-labels';
+import { siteFiles } from './site-files';
 import { generateDbPassword } from './db-password';
 import { SharedDbEngine, engineHost, siteDbIdentifier, selectDatabasesToDrop } from './shared-db';
 import {
@@ -96,6 +97,21 @@ function validateImage(img: string): boolean {
 function validateContainerId(id: string): boolean {
   return typeof id === 'string' && CONTAINER_ID_RE.test(id);
 }
+
+// Only this authenticated route accepts larger, base64-encoded file bodies.
+app.post('/containers/:id/files', express.json({ type: 'application/vnd.wpl.files+json', limit: '12mb' }),
+  async (req: Request, res: Response) => {
+    if (!validateContainerId(req.params.id) || !validateSubdomain(req.body?.subdomain)) {
+      res.status(400).json({ error: 'Invalid site' });
+      return;
+    }
+    try {
+      const result = await siteFiles(docker, req.params.id, req.body.subdomain, req.body.operation);
+      res.json(result);
+    } catch {
+      res.status(502).json({ error: 'Cannot access the site files. Check that WordPress is running.' });
+    }
+  });
 
 // Create a minimal tar archive buffer containing a single file (for putArchive)
 function createTarBuffer(filename: string, content: string): Buffer {

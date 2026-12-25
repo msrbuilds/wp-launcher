@@ -8,6 +8,7 @@ export interface FeatureFlags {
   templates: boolean;
   customDomains: boolean;
   phpConfig: boolean;
+  fileManager: boolean;
   siteExtend: boolean;
   sitePassword: boolean;
   exportZip: boolean;
@@ -56,6 +57,7 @@ const DEFAULT_FEATURES: FeatureFlags = {
   templates: false,
   customDomains: false,
   phpConfig: false,
+  fileManager: false,
   siteExtend: false,
   sitePassword: false,
   exportZip: false,

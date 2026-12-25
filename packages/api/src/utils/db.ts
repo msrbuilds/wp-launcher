@@ -589,6 +589,7 @@ function initSchema(db: Database.Database): void {
     'feature.templates': 'false',
     'feature.customDomains': 'false',
     'feature.phpConfig': 'false',
+    'feature.fileManager': 'true',
     'feature.siteExtend': 'false',
     'feature.sitePassword': 'false',
     'feature.exportZip': 'false',

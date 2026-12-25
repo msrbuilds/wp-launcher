@@ -1,4 +1,5 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, json } from 'express';
+import { manageSiteFiles } from '../services/docker.service';
 import rateLimit from 'express-rate-limit';
 import crypto from 'crypto';
 import { createSite, listSites, listUserSites, getSite, deleteSite, getSiteStatus, extendSite, getSiteLogsByUser, clearFinishedSites } from '../services/site.service';
@@ -222,6 +223,37 @@ router.get('/:id/ready', siteReadLimiter, asyncHandler(async (req: AuthRequest, 
     throw new NotFoundError('Site not found');
   }
   res.json(await probeSiteReady(site));
+}));
+
+// Browsing a folder and saving a file each start a short-lived PHP worker.
+const fileLimiter = rateLimit({
+  windowMs: 60_000, max: 90, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Too many file operations. Please wait a minute.' },
+});
+
+router.post('/:id/files', conditionalAuth, fileLimiter, (req: AuthRequest, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (!isFeatureEnabled('fileManager', req.userRole)) throw new ForbiddenError('File Manager is disabled');
+  const site = getSite(req.params.id);
+  if (!site) throw new NotFoundError('Site not found');
+  if (req.userId !== 'admin' && site.user_id !== req.userId) throw new ForbiddenError('You can only access your own sites');
+  if (!site.container_id || site.status !== 'running') throw new ValidationError('Site is not running');
+  res.locals.site = site;
+  next();
+}, json({ type: 'application/vnd.wpl.files+json', limit: '12mb' }), asyncHandler(async (req, res) => {
+  const site = res.locals.site;
+  if (!['list', 'read', 'create', 'mkdir', 'save', 'copy', 'move', 'delete'].includes(req.body?.action)
+    || typeof req.body.path !== 'string') throw new ValidationError('Invalid file operation');
+  try {
+    const result = await manageSiteFiles(site.container_id, site.subdomain, req.body);
+    if (result.error) {
+      res.status(result.status || 400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  } catch {
+    res.status(502).json({ error: 'File Manager is unavailable. Check the site and provisioner.' });
+  }
 }));
 
 // Get current PHP config from a running site (requires auth + ownership)

@@ -102,6 +102,17 @@ export async function getPhpConfig(containerId: string): Promise<Record<string, 
   return await parseJson<Record<string, any>>(res);
 }
 
+export async function manageSiteFiles(containerId: string, subdomain: string, operation: unknown) {
+  const res = await provisionerFetch(`/containers/${containerId}/files`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/vnd.wpl.files+json' },
+    body: JSON.stringify({ subdomain, operation }),
+    signal: AbortSignal.timeout(35_000),
+  });
+  if (!res.ok) throw new Error('File Manager unavailable');
+  return parseJson<{ status?: number; error?: string }>(res);
+}
+
 export async function updatePhpConfig(containerId: string, phpConfig: Record<string, any>): Promise<void> {
   await provisionerFetch(`/containers/${containerId}/php-config`, {
     method: 'PATCH',

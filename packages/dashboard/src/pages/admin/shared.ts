@@ -70,6 +70,7 @@ export const FEATURE_META: {
   { key: 'templates', label: 'Save as Blueprint', description: 'Export a running site as a reusable blueprint' },
   { key: 'customDomains', label: 'Custom Domains', description: 'Point a custom domain at a site', requires: 'publicDomain' },
   { key: 'phpConfig', label: 'PHP Configuration', description: 'Change PHP settings on a running site' },
+  { key: 'fileManager', label: 'File Manager', description: 'Browse, edit and transfer files on running WordPress sites' },
   { key: 'siteExtend', label: 'Site Extend', description: 'Push back a site expiry date' },
   { key: 'sitePassword', label: 'Site Password Protection', description: 'Put a password in front of a site' },
   { key: 'exportZip', label: 'Export Site as ZIP', description: 'Download a site as a portable ZIP archive' },
