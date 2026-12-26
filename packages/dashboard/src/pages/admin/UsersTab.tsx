@@ -4,6 +4,7 @@ import { User, PaginatedResponse, PAGE_SIZE } from './shared';
 import { useAdminHeaders } from './AdminLayout';
 import Pagination from './Pagination';
 import { apiFetch } from '../../utils/api';
+import { readInvitationResponse } from '../../lib/invitation';
 import { useSettings } from '../../context/SettingsContext';
 import { useConfirm } from '../../components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
@@ -69,9 +70,7 @@ export default function UsersTab() {
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, role }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to send invitation');
-      setBanner(data.message);
+      setBanner(await readInvitationResponse(res));
       if (fromDialog) {
         setInviteOpen(false);
         setInviteEmail('');
@@ -280,7 +279,7 @@ export default function UsersTab() {
                 </SelectContent>
               </Select>
             </div>
-            {inviteError && <p className="text-sm text-destructive">{inviteError}</p>}
+            {inviteError && <p role="alert" className="text-sm text-destructive">{inviteError}</p>}
           </form>
 
           <DialogFooter>
