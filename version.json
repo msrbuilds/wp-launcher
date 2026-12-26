@@ -1,9 +1,9 @@
 {
-  "version": "2.7.1",
-  "commit": "b14cf9c",
-  "commitFull": "b14cf9c8dd2b5748c611644e51719b2eb14003ef",
+  "version": "2.7.2",
+  "commit": "90509de",
+  "commitFull": "90509deae510dacbcd181eeb15a839a601ed3e72",
   "branch": "main",
-  "buildDate": "2026-12-26T11:13:08Z",
-  "commitDate": "2026-12-26 16:13:08 +0500",
-  "commitMessage": "chore: prepare WP Launcher 2.7.1 and document the invitation fix"
+  "buildDate": "2026-12-26T20:56:49Z",
+  "commitDate": "2026-12-27 01:56:27 +0500",
+  "commitMessage": "chore: prepare WP Launcher 2.7.2 and document admin site access"
 }
