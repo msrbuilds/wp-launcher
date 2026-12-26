@@ -1,9 +1,9 @@
 {
-  "version": "2.7.0",
-  "commit": "5c6cb4b",
-  "commitFull": "5c6cb4b69a6a62b48c602678134000db5ecb085b",
+  "version": "2.7.1",
+  "commit": "b14cf9c",
+  "commitFull": "b14cf9c8dd2b5748c611644e51719b2eb14003ef",
   "branch": "main",
-  "buildDate": "2026-12-25T19:23:49Z",
-  "commitDate": "2026-12-26 00:23:48 +0500",
-  "commitMessage": "chore: prepare WP Launcher 2.7.0 and document File Manager"
+  "buildDate": "2026-12-26T11:13:08Z",
+  "commitDate": "2026-12-26 16:13:08 +0500",
+  "commitMessage": "chore: prepare WP Launcher 2.7.1 and document the invitation fix"
 }
