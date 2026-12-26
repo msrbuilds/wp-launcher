@@ -231,11 +231,13 @@ export function getProjectsCount(userId: string, opts: { status?: string; client
   return (db.prepare(sql).get(...params) as { count: number }).count;
 }
 
-export function linkSiteToProject(projectId: string, siteId: string, userId: string): void {
+export function linkSiteToProject(projectId: string, siteId: string, userId: string, allSites = false): void {
   const db = getDb();
   const project = db.prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?').get(projectId, userId);
   if (!project) throw new NotFoundError('Project not found');
-  const site = db.prepare('SELECT id FROM sites WHERE id = ? AND user_id = ?').get(siteId, userId);
+  const site = allSites
+    ? db.prepare('SELECT id FROM sites WHERE id = ?').get(siteId)
+    : db.prepare('SELECT id FROM sites WHERE id = ? AND user_id = ?').get(siteId, userId);
   if (!site) throw new NotFoundError('Site not found');
   const id = uuidv4();
   try {

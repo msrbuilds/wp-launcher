@@ -24,6 +24,25 @@ import { seesAllRows } from '../utils/scope';
 
 const router = Router();
 
+// These services use 'admin' as an unrestricted scope. Keep the actual caller
+// ID for site creation, audit records, and other user-specific operations.
+function siteScope(req: AuthRequest): string {
+  if (!req.userId) throw new ForbiddenError('Authentication required');
+  if (seesAllRows(req.userRole)) return 'admin';
+  if (req.userId === 'admin') throw new ForbiddenError('Admin access required');
+  return req.userId;
+}
+
+function managedSite(req: AuthRequest) {
+  const scope = siteScope(req);
+  const site = getSite(req.params.id);
+  if (!site) throw new NotFoundError('Site not found');
+  if (scope !== 'admin' && site.user_id !== scope) {
+    throw new ForbiddenError('You can only access your own sites');
+  }
+  return site;
+}
+
 // Skip rate limiting for admin (API key) requests
 function isAdminRequest(req: Request): boolean {
   const apiKey = req.headers['x-api-key'] as string | undefined;
@@ -45,11 +64,12 @@ const siteWriteLimiter = rateLimit({
   skip: isAdminRequest,
 });
 
-// Generous limit on read/polling operations — 120 per 15 min per IP
-// (allows ~30 ready-polls per site launch with headroom for listing/status)
+// The dashboard polls the site list every 10 seconds. Two signed-in users
+// behind the same proxy must not exhaust each other's 120-read allowance.
 const siteReadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 120,
+  keyGenerator: (req: AuthRequest) => req.userId ? `user:${req.userId}` : req.ip!,
   message: { error: 'Too many requests. Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -97,8 +117,8 @@ router.post('/', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: Aut
   });
 }));
 
-// List sites - requires auth, shows user's own sites (admin sees all)
-router.get('/', siteReadLimiter, conditionalAuth, (req: AuthRequest, res: Response) => {
+// List sites - only panel owners and admins can opt into the global listing
+router.get('/', conditionalAuth, siteReadLimiter, (req: AuthRequest, res: Response) => {
   const blueprintId = (req.query.blueprintId ?? req.query.productId) as string | undefined;
   let sites;
 
@@ -163,34 +183,20 @@ router.get('/shared-with-me', siteReadLimiter, conditionalAuth, asyncHandler(asy
 // Clear finished sites (failed launches and deleted/expired rows) from the
 // listing. Declared before '/:id' so the literal path is not matched as an id.
 router.delete('/finished', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  if (!req.userId) throw new ForbiddenError('Authentication required');
-  // Owners and admins clear everything; a member clears only their own.
-  const scope = req.userRole === 'admin' || req.userRole === 'owner' ? 'admin' : req.userId;
-  const cleared = clearFinishedSites(scope);
+  const cleared = clearFinishedSites(siteScope(req));
   res.json({ cleared });
 }));
 
-// Get a specific site (requires auth, users can only view their own)
+// Get a site visible to the current panel user
 router.get('/:id', siteReadLimiter, conditionalAuth, (req: AuthRequest, res: Response) => {
-  const site = getSite(req.params.id);
-  if (!site) {
-    throw new NotFoundError('Site not found');
-  }
-
-  if (site.user_id && site.user_id !== req.userId) {
-    throw new ForbiddenError('You can only view your own sites');
-  }
+  const site = managedSite(req);
 
   res.json(toRestSite(site));
 });
 
 // Generate a short-lived, single-use autologin URL
 router.post('/:id/autologin', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  const site = getSite(req.params.id);
-  if (!site) throw new NotFoundError('Site not found');
-  if (req.userId !== 'admin' && site.user_id !== req.userId) {
-    throw new ForbiddenError('You can only access your own sites');
-  }
+  const site = managedSite(req);
   res.json(await mintAutoLoginUrl(site));
 }));
 
@@ -200,7 +206,7 @@ router.post('/:id/extend', siteWriteLimiter, conditionalAuth, asyncHandler(async
   if (!duration || typeof duration !== 'string') {
     throw new ValidationError('Duration is required (e.g., "30m", "1h", "1d")');
   }
-  const result = extendSite(req.params.id, duration, req.userId, req.userEmail);
+  const result = extendSite(req.params.id, duration, siteScope(req), req.userEmail);
   res.json({ message: 'Site extended', expiresAt: result.expiresAt });
 }));
 
@@ -234,9 +240,7 @@ const fileLimiter = rateLimit({
 router.post('/:id/files', conditionalAuth, fileLimiter, (req: AuthRequest, res, next) => {
   res.set('Cache-Control', 'no-store');
   if (!isFeatureEnabled('fileManager', req.userRole)) throw new ForbiddenError('File Manager is disabled');
-  const site = getSite(req.params.id);
-  if (!site) throw new NotFoundError('Site not found');
-  if (req.userId !== 'admin' && site.user_id !== req.userId) throw new ForbiddenError('You can only access your own sites');
+  const site = managedSite(req);
   if (!site.container_id || site.status !== 'running') throw new ValidationError('Site is not running');
   res.locals.site = site;
   next();
@@ -256,15 +260,9 @@ router.post('/:id/files', conditionalAuth, fileLimiter, (req: AuthRequest, res, 
   }
 }));
 
-// Get current PHP config from a running site (requires auth + ownership)
+// Get current PHP config from a running site
 router.get('/:id/php-config', conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  const site = getSite(req.params.id);
-  if (!site) {
-    throw new NotFoundError('Site not found');
-  }
-  if (req.userId !== 'admin' && site.user_id !== req.userId) {
-    throw new ForbiddenError('You can only view your own sites');
-  }
+  const site = managedSite(req);
   if (!site.container_id || site.status !== 'running') {
     throw new ValidationError('Site is not running');
   }
@@ -274,15 +272,7 @@ router.get('/:id/php-config', conditionalAuth, asyncHandler(async (req: AuthRequ
 
 // Update PHP config on a running site (requires auth)
 router.patch('/:id/php-config', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  const site = getSite(req.params.id);
-  if (!site) {
-    throw new NotFoundError('Site not found');
-  }
-
-  // Users can only update their own sites (admin bypasses)
-  if (req.userId && req.userId !== 'admin' && site.user_id !== req.userId) {
-    throw new ForbiddenError('You can only update your own sites');
-  }
+  const site = managedSite(req);
 
   if (!site.container_id || site.status !== 'running') {
     throw new ValidationError('Site is not running');
@@ -297,7 +287,8 @@ router.patch('/:id/php-config', siteWriteLimiter, conditionalAuth, asyncHandler(
 
 // Clone a site
 router.post('/:id/clone', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  const result = await cloneSite(req.params.id, req.userId, {
+  const result = await cloneSite(req.params.id, siteScope(req), {
+    creator: { userId: req.userId!, userEmail: req.userEmail, userRole: req.userRole },
     subdomain: req.body.subdomain,
     expiresIn: req.body.expiresIn,
   });
@@ -306,25 +297,25 @@ router.post('/:id/clone', siteWriteLimiter, conditionalAuth, asyncHandler(async 
 
 // Take a snapshot
 router.post('/:id/snapshots', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  const snapshot = await takeSnapshot(req.params.id, req.body.name, req.userId);
+  const snapshot = await takeSnapshot(req.params.id, req.body.name, siteScope(req));
   res.status(201).json(snapshot);
 }));
 
 // List snapshots (requires auth)
 router.get('/:id/snapshots', conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  const snapshots = listSnapshots(req.params.id, req.userId);
+  const snapshots = listSnapshots(req.params.id, siteScope(req));
   res.json(snapshots);
 }));
 
 // Restore a snapshot
 router.post('/:id/snapshots/:snapshotId/restore', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  await restoreSnapshotToSite(req.params.id, req.params.snapshotId, req.userId);
+  await restoreSnapshotToSite(req.params.id, req.params.snapshotId, siteScope(req));
   res.json({ status: 'restored' });
 }));
 
 // Delete a snapshot
 router.delete('/:id/snapshots/:snapshotId', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  await deleteSnapshot(req.params.id, req.params.snapshotId, req.userId);
+  await deleteSnapshot(req.params.id, req.params.snapshotId, siteScope(req));
   res.json({ message: 'Snapshot deleted' });
 }));
 
@@ -336,19 +327,19 @@ router.put('/:id/domain', siteWriteLimiter, conditionalAuth, asyncHandler(async 
   if (!domain) {
     throw new ValidationError('domain is required');
   }
-  const result = await setCustomDomain(req.params.id, domain, req.userId);
+  const result = await setCustomDomain(req.params.id, domain, siteScope(req));
   res.json({ ...result, dns: await getDnsInstructions() });
 }));
 
 // Get custom domain status (requires auth)
 router.get('/:id/domain', conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  const result = await getCustomDomain(req.params.id, req.userId);
+  const result = await getCustomDomain(req.params.id, siteScope(req));
   res.json({ ...result, dns: await getDnsInstructions() });
 }));
 
 // Remove custom domain
 router.delete('/:id/domain', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  await removeCustomDomain(req.params.id, req.userId);
+  await removeCustomDomain(req.params.id, siteScope(req));
   res.json({ message: 'Custom domain removed' });
 }));
 
@@ -358,7 +349,7 @@ router.post('/:id/export-template', siteWriteLimiter, conditionalAuth, asyncHand
   if (!templateId) {
     throw new ValidationError('templateId is required');
   }
-  const config = await exportSiteAsTemplate(req.params.id, templateId, templateName || templateId, req.userId);
+  const config = await exportSiteAsTemplate(req.params.id, templateId, templateName || templateId, siteScope(req));
   res.status(201).json(config);
 }));
 
@@ -366,9 +357,7 @@ router.post('/:id/export-template', siteWriteLimiter, conditionalAuth, asyncHand
 
 router.get('/:id/stats', siteReadLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!isFeatureEnabled('healthMonitoring', req.userRole)) throw new ForbiddenError('Health monitoring is disabled');
-  const site = getSite(req.params.id);
-  if (!site) throw new NotFoundError('Site not found');
-  if (req.userId !== 'admin' && site.user_id !== req.userId) throw new ForbiddenError('You can only view your own sites');
+  const site = managedSite(req);
   if (!site.container_id || site.status !== 'running') throw new ValidationError('Site is not running');
   const stats = await getContainerStats(site.container_id);
   res.json(stats);
@@ -378,9 +367,7 @@ router.get('/:id/stats', siteReadLimiter, conditionalAuth, asyncHandler(async (r
 
 router.get('/:id/password', siteReadLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!isFeatureEnabled('sitePassword', req.userRole)) throw new ForbiddenError('Site password protection is disabled');
-  const site = getSite(req.params.id);
-  if (!site) throw new NotFoundError('Site not found');
-  if (req.userId !== 'admin' && site.user_id !== req.userId) throw new ForbiddenError('You can only view your own sites');
+  const site = managedSite(req);
   if (!site.container_id) throw new ValidationError('Site has no container');
   const status = await getSitePasswordStatus(site.container_id);
   res.json(status);
@@ -388,9 +375,7 @@ router.get('/:id/password', siteReadLimiter, conditionalAuth, asyncHandler(async
 
 router.patch('/:id/password', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!isFeatureEnabled('sitePassword', req.userRole)) throw new ForbiddenError('Site password protection is disabled');
-  const site = getSite(req.params.id);
-  if (!site) throw new NotFoundError('Site not found');
-  if (req.userId !== 'admin' && site.user_id !== req.userId) throw new ForbiddenError('You can only modify your own sites');
+  const site = managedSite(req);
   if (!site.container_id || site.status !== 'running') throw new ValidationError('Site is not running');
   const { password, scope } = req.body;
   if (password && (typeof password !== 'string' || password.length < 4)) throw new ValidationError('Password must be at least 4 characters');
@@ -404,9 +389,7 @@ router.patch('/:id/password', siteWriteLimiter, conditionalAuth, asyncHandler(as
 
 router.post('/:id/export-zip', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!isFeatureEnabled('exportZip', req.userRole)) throw new ForbiddenError('Site export is disabled');
-  const site = getSite(req.params.id);
-  if (!site) throw new NotFoundError('Site not found');
-  if (req.userId !== 'admin' && site.user_id !== req.userId) throw new ForbiddenError('You can only export your own sites');
+  const site = managedSite(req);
   if (!site.container_id || site.status !== 'running') throw new ValidationError('Site is not running');
   const result = await exportSiteZip(site.container_id);
   res.json({
@@ -417,9 +400,7 @@ router.post('/:id/export-zip', siteWriteLimiter, conditionalAuth, asyncHandler(a
 }));
 
 router.get('/:id/export-zip/:exportId/download', conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  const site = getSite(req.params.id);
-  if (!site) throw new NotFoundError('Site not found');
-  if (req.userId !== 'admin' && site.user_id !== req.userId) throw new ForbiddenError('Access denied');
+  const site = managedSite(req);
   const { exportId } = req.params;
   if (!/^export-\d+$/.test(exportId)) throw new ValidationError('Invalid export ID');
   // Proxy the download from provisioner
@@ -451,9 +432,7 @@ router.get('/:id/export-zip/:exportId/download', conditionalAuth, asyncHandler(a
 
 router.get('/:id/db-credentials', conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!isFeatureEnabled('adminer', req.userRole)) throw new ForbiddenError('Database manager is disabled');
-  const site = getSite(req.params.id);
-  if (!site) throw new NotFoundError('Site not found');
-  if (req.userId !== 'admin' && site.user_id !== req.userId) throw new ForbiddenError('You can only access your own sites');
+  const site = managedSite(req);
   if (!site.container_id || site.status !== 'running') throw new ValidationError('Site is not running');
 
   const credentials = await getDbCredentials(site.container_id);
@@ -482,9 +461,7 @@ router.get('/:id/db-credentials', conditionalAuth, asyncHandler(async (req: Auth
 
 router.post('/:id/tunnel', conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!isFeatureEnabled('publicSharing', req.userRole)) throw new ForbiddenError('Public sharing is disabled');
-  const site = getSite(req.params.id);
-  if (!site) throw new NotFoundError('Site not found');
-  if (req.userId !== 'admin' && site.user_id !== req.userId) throw new ForbiddenError('You can only share your own sites');
+  const site = managedSite(req);
   if (!site.container_id || site.status !== 'running') throw new ValidationError('Site is not running');
 
   const { method, ngrokAuthToken } = req.body;
@@ -501,9 +478,7 @@ router.post('/:id/tunnel', conditionalAuth, asyncHandler(async (req: AuthRequest
 
 router.get('/:id/tunnel', conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!isFeatureEnabled('publicSharing', req.userRole)) throw new ForbiddenError('Public sharing is disabled');
-  const site = getSite(req.params.id);
-  if (!site) throw new NotFoundError('Site not found');
-  if (req.userId !== 'admin' && site.user_id !== req.userId) throw new ForbiddenError('Access denied');
+  const site = managedSite(req);
 
   const status = await getTunnelStatus(site.subdomain);
   res.json(status);
@@ -511,9 +486,7 @@ router.get('/:id/tunnel', conditionalAuth, asyncHandler(async (req: AuthRequest,
 
 router.delete('/:id/tunnel', conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!isFeatureEnabled('publicSharing', req.userRole)) throw new ForbiddenError('Public sharing is disabled');
-  const site = getSite(req.params.id);
-  if (!site) throw new NotFoundError('Site not found');
-  if (req.userId !== 'admin' && site.user_id !== req.userId) throw new ForbiddenError('Access denied');
+  const site = managedSite(req);
 
   await removeTunnel(site.subdomain);
   res.json({ message: 'Tunnel removed' });
@@ -547,9 +520,9 @@ router.delete('/:id/shares/:shareId', siteWriteLimiter, conditionalAuth, asyncHa
   res.json({ message: 'Share revoked' });
 }));
 
-// Delete a site (requires auth - users can only delete their own)
+// Delete a site in the caller’s scope
 router.delete('/:id', siteWriteLimiter, conditionalAuth, asyncHandler(async (req: AuthRequest, res: Response) => {
-  await deleteSite(req.params.id, req.userId, req.userEmail);
+  await deleteSite(req.params.id, siteScope(req), req.userEmail);
   res.json({ message: 'Site deleted successfully' });
 }));
 

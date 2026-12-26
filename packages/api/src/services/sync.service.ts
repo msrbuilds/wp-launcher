@@ -136,7 +136,7 @@ export async function pushToRemote(
 
   const site = db.prepare('SELECT * FROM sites WHERE id = ? AND status = ?').get(localSiteId, 'running') as any;
   if (!site) throw new NotFoundError('Local site not found or not running');
-  if (userId && userId !== 'admin' && site.user_id !== userId) throw new ForbiddenError('You do not own this site');
+  if (!isAdmin && site.user_id !== userId) throw new ForbiddenError('You do not own this site');
   if (!site.container_id) throw new ValidationError('Site has no container');
 
   const syncId = uuidv4();
@@ -248,7 +248,7 @@ export async function pullFromRemote(
 
   const site = db.prepare('SELECT * FROM sites WHERE id = ? AND status = ?').get(localSiteId, 'running') as any;
   if (!site) throw new NotFoundError('Local site not found or not running');
-  if (userId && userId !== 'admin' && site.user_id !== userId) throw new ForbiddenError('You do not own this site');
+  if (!isAdmin && site.user_id !== userId) throw new ForbiddenError('You do not own this site');
   if (!site.container_id) throw new ValidationError('Site has no container');
 
   const syncId = uuidv4();

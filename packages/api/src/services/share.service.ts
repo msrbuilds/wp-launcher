@@ -4,6 +4,7 @@ import { ForbiddenError, NotFoundError, ValidationError, ConflictError } from '.
 import { sendShareNotificationEmail } from './email.service';
 import { getUserById } from './user.service';
 import { isFeatureEnabled } from './features.service';
+import { seesAllRows } from '../utils/scope';
 
 export interface SiteShare {
   id: string;
@@ -25,17 +26,16 @@ export interface SiteShare {
  */
 function sharingAllowedFor(userId: string | undefined): boolean {
   const role = userId ? getUserById(userId)?.role : undefined;
-  return isFeatureEnabled('collaborativeSites', role);
+  return seesAllRows(role) && isFeatureEnabled('collaborativeSites', role);
 }
 
 export function shareSite(siteId: string, ownerUserId: string, targetEmail: string, role: 'viewer' | 'admin' = 'viewer'): SiteShare {
   if (!sharingAllowedFor(ownerUserId)) throw new ForbiddenError('Collaborative sites is disabled');
   const db = getDb();
 
-  // Verify the site exists and the caller owns it
+  // Panel admins manage sharing without changing the site's ownership.
   const site = db.prepare('SELECT * FROM sites WHERE id = ?').get(siteId) as any;
   if (!site) throw new NotFoundError('Site not found');
-  if (ownerUserId !== 'admin' && site.user_id !== ownerUserId) throw new ForbiddenError('You can only share your own sites');
 
   // Can't share with yourself
   const owner = db.prepare('SELECT email FROM users WHERE id = ?').get(ownerUserId) as { email: string } | undefined;
@@ -47,13 +47,14 @@ export function shareSite(siteId: string, ownerUserId: string, targetEmail: stri
 
   // If the target user exists, link their ID
   const targetUser = db.prepare('SELECT id FROM users WHERE email = ?').get(targetEmail) as { id: string } | undefined;
+  if (targetUser && targetUser.id === site.user_id) throw new ValidationError('The site owner already has access');
 
   const id = uuidv4();
   const status = targetUser ? 'accepted' : 'pending'; // Auto-accept if user exists
 
   db.prepare(
     'INSERT INTO site_shares (id, site_id, owner_id, shared_with_email, shared_with_id, role, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  ).run(id, siteId, ownerUserId, targetEmail, targetUser?.id || null, role, status);
+  ).run(id, siteId, site.user_id ?? ownerUserId, targetEmail, targetUser?.id || null, role, status);
 
   // Send email notification (fire-and-forget)
   sendShareNotificationEmail(
@@ -74,7 +75,6 @@ export function listSiteShares(siteId: string, userId: string): SiteShare[] {
   // Owner or admin can see all shares for a site
   const site = db.prepare('SELECT user_id FROM sites WHERE id = ?').get(siteId) as { user_id: string } | undefined;
   if (!site) throw new NotFoundError('Site not found');
-  if (userId !== 'admin' && site.user_id !== userId) throw new ForbiddenError('Access denied');
 
   return db.prepare('SELECT * FROM site_shares WHERE site_id = ? ORDER BY created_at DESC').all(siteId) as SiteShare[];
 }
@@ -101,11 +101,6 @@ export function revokeShare(shareId: string, userId: string): void {
   const share = db.prepare('SELECT * FROM site_shares WHERE id = ?').get(shareId) as SiteShare | undefined;
   if (!share) throw new NotFoundError('Share not found');
 
-  // Owner or admin can revoke; shared user can also remove themselves
-  if (userId !== 'admin' && share.owner_id !== userId && share.shared_with_id !== userId) {
-    throw new ForbiddenError('Access denied');
-  }
-
   db.prepare('DELETE FROM site_shares WHERE id = ?').run(shareId);
 }
 
@@ -115,7 +110,6 @@ export function updateShareRole(shareId: string, userId: string, role: 'viewer' 
 
   const share = db.prepare('SELECT * FROM site_shares WHERE id = ?').get(shareId) as SiteShare | undefined;
   if (!share) throw new NotFoundError('Share not found');
-  if (userId !== 'admin' && share.owner_id !== userId) throw new ForbiddenError('Only the owner can change roles');
 
   db.prepare('UPDATE site_shares SET role = ? WHERE id = ?').run(role, shareId);
 }
@@ -126,7 +120,7 @@ export function hasAccessToSite(siteId: string, userId: string, userEmail?: stri
 
   const site = db.prepare('SELECT user_id FROM sites WHERE id = ?').get(siteId) as { user_id: string } | undefined;
   if (!site) return { access: false, role: 'viewer' };
-  if (site.user_id === userId || userId === 'admin') return { access: true, role: 'owner' };
+  if (site.user_id === userId || seesAllRows(getUserById(userId)?.role)) return { access: true, role: 'owner' };
 
   if (!sharingAllowedFor(userId)) return { access: false, role: 'viewer' };
 

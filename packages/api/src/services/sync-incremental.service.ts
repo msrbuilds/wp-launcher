@@ -229,7 +229,7 @@ export async function startPreview(siteId: string, connectionId: string, userId?
 
   const site = db.prepare('SELECT * FROM sites WHERE id = ? AND status = ?').get(siteId, 'running') as any;
   if (!site) throw new NotFoundError('Site not found or not running');
-  if (userId && userId !== 'admin' && site.user_id !== userId) throw new ForbiddenError('Not your site');
+  if (!isAdmin && site.user_id !== userId) throw new ForbiddenError('Not your site');
   if (!site.container_id) throw new ValidationError('No container');
 
   const previewId = uuidv4();
@@ -280,7 +280,7 @@ export async function pushSelective(
 
   const site = db.prepare('SELECT * FROM sites WHERE id = ? AND status = ?').get(siteId, 'running') as any;
   if (!site) throw new NotFoundError('Site not found');
-  if (userId && userId !== 'admin' && site.user_id !== userId) throw new ForbiddenError('Not your site');
+  if (!isAdmin && site.user_id !== userId) throw new ForbiddenError('Not your site');
   if (!site.container_id) throw new ValidationError('No container');
 
   const syncId = uuidv4();
@@ -356,7 +356,7 @@ export async function pullSelective(
 
   const site = db.prepare('SELECT * FROM sites WHERE id = ? AND status = ?').get(siteId, 'running') as any;
   if (!site) throw new NotFoundError('Site not found');
-  if (userId && userId !== 'admin' && site.user_id !== userId) throw new ForbiddenError('Not your site');
+  if (!isAdmin && site.user_id !== userId) throw new ForbiddenError('Not your site');
   if (!site.container_id) throw new ValidationError('No container');
 
   const syncId = uuidv4();

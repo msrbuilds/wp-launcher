@@ -73,7 +73,7 @@ export default function SyncPage() {
   }, []);
 
   const fetchLocalSites = useCallback(() => {
-    apiFetch('/api/sites').then(r => r.json()).then(data => {
+    apiFetch('/api/sites?all=true').then(r => r.json()).then(data => {
       const sites = (data.sites || data || []).filter((s: any) => s.status === 'running');
       setLocalSites(sites.map((s: any) => ({ id: s.id, subdomain: s.subdomain, url: s.siteUrl || s.site_url || s.url, status: s.status })));
     }).catch(() => {});

@@ -66,7 +66,7 @@ export default function ProjectDetailPage() {
   }, [id, headers]);
 
   const fetchSites = useCallback(() => {
-    apiFetch('/api/sites', { headers })
+    apiFetch('/api/sites?all=true', { headers })
       .then(r => r.json())
       .then(data => {
         const sites = (data.sites || []).filter((s: any) => s.status === 'running');

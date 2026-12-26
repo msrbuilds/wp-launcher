@@ -323,7 +323,7 @@ The new product appears on the dashboard immediately.
 
 ### Dashboard File Manager
 
-Open **Sites → Tools → File Manager** on a running site you own. This tool is enabled by default for panel owners and admins and can be switched off in **Settings → Features**. It works without a host mount.
+Open **Sites → Tools → File Manager** on any running site in the panel. This tool is enabled by default for panel owners and admins and can be switched off in **Settings → Features**. It works without a host mount.
 
 Browse the WordPress root, filter and sort each folder, or jump to plugins, themes and uploads. Use the row menu to rename or download an item. Select multiple items to cut, copy or delete them. Navigate to a destination and choose **Paste here**. You can also drop files into the current folder.
 
@@ -376,7 +376,7 @@ For more methods and tips, see [Working with WordPress Files Guide](guides/worki
 
 Install the root dependencies with `npm ci`, then run `npm ci --prefix packages/provisioner` and `npm ci --prefix packages/cli`. `npm test` runs API, dashboard, provisioner, and CLI regressions using temporary data/configuration directories. `npm run build` builds all four application packages. CI runs both checks on pushes and pull requests.
 
-Site listing requires authentication. Members always see their own sites, including when they send `all=true`; owners/admins and API-key callers may explicitly request the global listing. The CLI reads `API_KEY` and `API_PORT` from the environment or installation `.env`, with `data/secrets.json` as the generated-key fallback.
+The dashboard shows panel owners and admins all sites and lets them manage sites created by other users. Members can manage only their own sites. The authenticated REST endpoint `GET /api/sites` defaults to the caller’s sites. Owners, admins and API-key callers can request the panel-wide list with `?all=true`. The CLI reads `API_KEY` and `API_PORT` from the environment or installation `.env`, with `data/secrets.json` as the generated-key fallback.
 
 Selective synchronization supports posts/pages only. Requests containing any file selection are rejected before creating a sync job or modifying content. Use full sync to transfer files.
 

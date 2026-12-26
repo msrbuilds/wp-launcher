@@ -118,17 +118,22 @@ function deleteSnapshotFiles(storagePath: string): void {
   }
 }
 
-export async function cloneSite(siteId: string, userId?: string, opts?: { subdomain?: string; expiresIn?: string }): Promise<any> {
-  const site = getSiteForSnapshot(siteId, userId);
+export async function cloneSite(siteId: string, sourceScope?: string, opts?: {
+  subdomain?: string;
+  expiresIn?: string;
+  creator?: Pick<CreateSiteRequest, 'userId' | 'userEmail' | 'userRole'>;
+}): Promise<any> {
+  const site = getSiteForSnapshot(siteId, sourceScope);
 
   // Take a snapshot of the source site
-  const snapshot = await takeSnapshot(siteId, `Clone source`, userId);
+  const snapshot = await takeSnapshot(siteId, `Clone source`, sourceScope);
 
   // Create a new site with the same product and matching DB engine
   const newSite = await createSite({
     blueprintId: site.blueprint_id,
-    userId: userId || site.user_id,
-    userEmail: userId === 'admin' ? 'admin@localhost' : undefined,
+    userId: opts?.creator?.userId || sourceScope || site.user_id,
+    userEmail: opts?.creator?.userEmail ?? (sourceScope === 'admin' ? 'admin@localhost' : undefined),
+    userRole: opts?.creator?.userRole,
     expiresIn: opts?.expiresIn,
     subdomain: opts?.subdomain,
     dbEngine: (snapshot.db_engine as 'sqlite' | 'mysql' | 'mariadb') || undefined,

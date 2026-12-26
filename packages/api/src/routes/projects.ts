@@ -197,7 +197,7 @@ router.delete('/list/:id', (req: AuthRequest, res: Response) => {
 
 router.post('/list/:id/sites', (req: AuthRequest, res: Response) => {
   try {
-    linkSiteToProject(req.params.id, req.body.siteId, req.userId!);
+    linkSiteToProject(req.params.id, req.body.siteId, req.userId!, seesAllRows(req.userRole));
     res.status(201).json({ message: 'Site linked' });
   } catch (err: any) {
     res.status(err.statusCode || 500).json({ error: err.message });

@@ -56,23 +56,25 @@ export default function SitesListPage() {
   const tools = useSiteTools(() => fetchSites());
   const controllers: SiteControllers = { php, snapshots, domains, health, shares, tunnel, tools };
 
-  function fetchSites() {
-    apiFetch('/api/sites')
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setSites(data);
-        } else if (data && Array.isArray(data.sites)) {
-          setSites(data.sites);
-          if (data.maxSites != null) setMaxSites(data.maxSites);
-        }
-        setLoading(false);
-        setFetchError('');
-      })
-      .catch(() => {
-        setLoading(false);
-        setFetchError('Failed to load sites. Please check your connection.');
-      });
+  async function fetchSites() {
+    try {
+      // The API checks the current database role and limits members to their own sites.
+      const res = await apiFetch('/api/sites?all=true');
+      if (!res.ok) {
+        setFetchError(`Could not load sites (HTTP ${res.status}). The dashboard will retry automatically.`);
+        return;
+      }
+      const data = await res.json();
+      const rows = Array.isArray(data) ? data : data?.sites;
+      if (!Array.isArray(rows)) throw new Error('Unexpected site list');
+      setSites(rows);
+      setMaxSites(data.maxSites ?? null);
+      setFetchError('');
+    } catch {
+      setFetchError('Failed to load sites. The dashboard will retry automatically.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   function fetchActivity() {

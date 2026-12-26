@@ -20,6 +20,7 @@ import {
   pullSelective,
 } from '../services/sync-incremental.service';
 import { getDb } from '../utils/db';
+import { seesAllRows } from '../utils/scope';
 import { isFeatureEnabled } from '../services/features.service';
 
 const router = Router();
@@ -39,7 +40,7 @@ function requireSync(req: AuthRequest, res: Response, next: () => void) {
 
 router.get('/connections', conditionalAuth, requireSync, (req: AuthRequest, res: Response) => {
   try {
-    const isAdmin = req.userRole === 'admin';
+    const isAdmin = seesAllRows(req.userRole);
     const connections = listConnections(req.userId!, isAdmin);
     // Strip API keys from response
     res.json(connections.map(c => ({
@@ -64,7 +65,7 @@ router.post('/connections', conditionalAuth, requireSync, async (req: AuthReques
 
 router.post('/connections/:id/test', conditionalAuth, requireSync, async (req: AuthRequest, res: Response) => {
   try {
-    const isAdmin = req.userRole === 'admin';
+    const isAdmin = seesAllRows(req.userRole);
     const result = await testConnection(req.params.id, req.userId!, isAdmin);
     res.json(result);
   } catch (err: any) {
@@ -75,7 +76,7 @@ router.post('/connections/:id/test', conditionalAuth, requireSync, async (req: A
 
 router.delete('/connections/:id', conditionalAuth, requireSync, (req: AuthRequest, res: Response) => {
   try {
-    const isAdmin = req.userRole === 'admin';
+    const isAdmin = seesAllRows(req.userRole);
     removeConnection(req.params.id, req.userId!, isAdmin);
     res.json({ message: 'Connection removed' });
   } catch (err: any) {
@@ -95,7 +96,7 @@ router.post('/push', conditionalAuth, requireSync, async (req: AuthRequest, res:
       res.status(400).json({ error: 'siteId and connectionId are required' });
       return;
     }
-    const isAdmin = req.userRole === 'admin';
+    const isAdmin = seesAllRows(req.userRole);
     const result = await pushToRemote(siteId, connectionId, req.userId, isAdmin);
     res.json(result);
   } catch (err: any) {
@@ -111,7 +112,7 @@ router.post('/pull', conditionalAuth, requireSync, async (req: AuthRequest, res:
       res.status(400).json({ error: 'siteId and connectionId are required' });
       return;
     }
-    const isAdmin = req.userRole === 'admin';
+    const isAdmin = seesAllRows(req.userRole);
     const result = await pullFromRemote(siteId, connectionId, req.userId, isAdmin);
     res.json(result);
   } catch (err: any) {
@@ -125,7 +126,7 @@ router.post('/pull', conditionalAuth, requireSync, async (req: AuthRequest, res:
 router.get('/history', conditionalAuth, requireSync, (req: AuthRequest, res: Response) => {
   try {
     const siteId = req.query.siteId as string | undefined;
-    const isAdmin = req.userRole === 'admin';
+    const isAdmin = seesAllRows(req.userRole);
     res.json(getSyncHistory(siteId, req.userId!, isAdmin));
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -134,7 +135,7 @@ router.get('/history', conditionalAuth, requireSync, (req: AuthRequest, res: Res
 
 router.get('/status/:syncId', conditionalAuth, requireSync, (req: AuthRequest, res: Response) => {
   try {
-    const isAdmin = req.userRole === 'admin';
+    const isAdmin = seesAllRows(req.userRole);
     const status = getSyncStatus(req.params.syncId, req.userId!, isAdmin);
     if (!status) {
       res.status(404).json({ error: 'Sync operation not found' });
@@ -155,7 +156,7 @@ router.post('/preview', conditionalAuth, requireSync, async (req: AuthRequest, r
       res.status(400).json({ error: 'siteId and connectionId are required' });
       return;
     }
-    const isAdmin = req.userRole === 'admin';
+    const isAdmin = seesAllRows(req.userRole);
     const previewId = await startPreview(siteId, connectionId, req.userId, isAdmin);
     res.json({ previewId, status: 'generating' });
   } catch (err: any) {
@@ -166,7 +167,7 @@ router.post('/preview', conditionalAuth, requireSync, async (req: AuthRequest, r
 
 router.get('/preview/:previewId', conditionalAuth, requireSync, (req: AuthRequest, res: Response) => {
   try {
-    const isAdmin = req.userRole === 'admin';
+    const isAdmin = seesAllRows(req.userRole);
     const result = getPreviewResult(req.params.previewId, req.userId!, isAdmin);
     if (!result) {
       res.status(404).json({ error: 'Preview not found or expired' });
@@ -195,7 +196,7 @@ router.post('/push-selective', conditionalAuth, requireSync, async (req: AuthReq
       return;
     }
     const safeContentIds = contentIds ? contentIds.map((id: any) => parseInt(String(id), 10)) : undefined;
-    const isAdmin = req.userRole === 'admin';
+    const isAdmin = seesAllRows(req.userRole);
     const result = await pushSelective(siteId, connectionId, safeContentIds, filePaths, req.userId, isAdmin);
     res.json(result);
   } catch (err: any) {
@@ -221,7 +222,7 @@ router.post('/pull-selective', conditionalAuth, requireSync, async (req: AuthReq
       return;
     }
     const safeContentIds = contentIds ? contentIds.map((id: any) => parseInt(String(id), 10)) : undefined;
-    const isAdmin = req.userRole === 'admin';
+    const isAdmin = seesAllRows(req.userRole);
     const result = await pullSelective(siteId, connectionId, safeContentIds, filePaths, req.userId, isAdmin);
     res.json(result);
   } catch (err: any) {
