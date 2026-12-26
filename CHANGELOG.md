@@ -2,6 +2,20 @@
 
 All notable changes to WP Launcher are documented here.
 
+## [2.7.2] - 2026-12-27
+
+### Site access for owners and admins
+
+Panel owners and admins can now see and manage every site in **Sites**, including sites that other users created before they joined. The same sites appear in Sync and the project site picker.
+
+**Before upgrading, review who has the Admin role.** All existing and future admins can sign in to WordPress, edit files when File Manager is enabled, and delete sites across the panel. Members still manage only their own sites. Site ownership and expiration schedules stay unchanged.
+
+The dashboard now counts site list requests separately for each signed-in user, so teammates behind the same proxy no longer share a polling limit. If the list fails to load, the dashboard shows an error and retries automatically.
+
+### Upgrading
+
+Use the panel’s update button, `wpl update`, or `bash scripts/update.sh`. Refresh **Sites** after updating. No database migration or WordPress image rebuild is required.
+
 ## [2.7.1] - 2026-12-26
 
 ### User invitations
