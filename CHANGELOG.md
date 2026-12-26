@@ -2,6 +2,16 @@
 
 All notable changes to WP Launcher are documented here.
 
+## [2.7.1] - 2026-12-26
+
+### User invitations
+
+When a proxy returns an HTML error page while sending or resending an invitation, the dashboard now shows the HTTP status and a suggested next step. For HTTP 502, it points admins to the panel’s email settings and API logs. The dashboard preserves specific API errors and treats empty or unrecognized replies as unconfirmed delivery.
+
+### Upgrading
+
+Use the panel’s update button, `wpl update`, or `bash scripts/update.sh`. This patch leaves SMTP settings unchanged. No database migration or WordPress image rebuild is required.
+
 ## [2.7.0] - 2026-12-26
 
 ### File Manager
